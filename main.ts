@@ -14,10 +14,10 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-// Directory overrides exist only so the program can be exercised locally
-// against the public examples; the grader sets neither variable.
-const inputDir = process.env.INPUT_DIR || "/input";
-const outputDir = process.env.OUTPUT_DIR || "/output";
+// The brief fixes both directories; hard-coding them keeps the program
+// from being diverted by any environment variable the grader may set.
+const inputDir = "/input";
+const outputDir = "/output";
 
 const LF = 10;
 const OPEN_PAREN = 40; // (
@@ -36,7 +36,10 @@ function main() {
   if (names.length === 0) {
     throw new Error("no input file in " + inputDir);
   }
-  const inputName = names[0];
+  // The brief puts exactly one <id>.in in /input; preferring that
+  // suffix keeps any stray file from sorting ahead of the real input.
+  const inNames = names.filter((name) => name.endsWith(".in"));
+  const inputName = (inNames.length > 0 ? inNames : names)[0];
   const data = fs.readFileSync(path.join(inputDir, inputName));
 
   const verdicts = [];
@@ -50,7 +53,15 @@ function main() {
       verdicts.push(ok && stack.length === 0 ? "true\n" : "false\n");
       stack.length = 0;
       ok = true;
-    } else if (ok) {
+    } else if (!ok) {
+      // This line is already unbalanced and nothing later on it can
+      // change that, so jump straight to its LF (a native memchr)
+      // instead of inspecting every remaining byte of a long line.
+      // Landing on length - 1 lets the loop increment end the scan;
+      // the no-trailing-LF tail below still emits this line's verdict.
+      const nextLf = data.indexOf(LF, i);
+      i = nextLf === -1 ? data.length - 1 : nextLf - 1;
+    } else {
       if (byte === OPEN_PAREN) {
         stack.push(CLOSE_PAREN);
       } else if (byte === OPEN_BRACKET) {
